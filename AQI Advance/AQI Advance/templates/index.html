@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AirIndx | 3D Global AQI</title>
+    <!-- Modern Fonts -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Outfit:wght@400;600;700;800&display=swap"
+        rel="stylesheet">
+    <!-- WebGL Globe Library -->
+    <script src="https://unpkg.com/globe.gl"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Cache-busting query parameter added -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=5">
+</head>
+
+<body>
+    <!-- Background Gradient -->
+    <div class="space-bg"></div>
+
+    <!-- Interactive 3D Globe Container -->
+    <div id="globeViz"></div>
+
+    <div class="ui-layer">
+        <!-- Top Navigation -->
+        <nav class="top-nav">
+            <div class="nav-links">
+                <a href="#" class="active" onclick="closeAllModals()">Air Quality</a>
+                <a href="#" onclick="openModal('modal-monitors')">Air Monitors</a>
+                <a href="#" onclick="openModal('modal-discover')">Discover</a>
+            </div>
+            <div class="logo">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10" fill="#3b82f6" stroke="none" />
+                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"
+                        stroke="white" stroke-width="1.5" />
+                    <path d="M2 12h20" stroke="white" stroke-width="1.5" />
+                </svg>
+                AirIndx
+            </div>
+            <div class="nav-links right-links">
+                <a href="#" onclick="openModal('modal-about')">About</a>
+                <a href="#" onclick="openModal('modal-tech')">Technology</a>
+                <button class="btn-get-started" onclick="openModal('modal-getstarted')">Get Started</button>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <div class="content-layout">
+
+            <!-- Left Panel -->
+            <aside class="left-panel">
+                <div class="header-info">
+                    <h1>Air Quality <span>Index</span></h1>
+                    <p id="time-display" class="datetime">Loading...</p>
+                    <p id="location-display" class="location">Local <span>→</span> <strong id="loc-name">Select a
+                            city</strong></p>
+                </div>
+
+                <!-- Search Form -->
+                <div class="search-box glass">
+                    <form id="prediction-form">
+                        <input type="text" id="city" placeholder="Search a city..." required autocomplete="off">
+                        <select id="api_source">
+                            <option value="Open-Meteo">Open-Meteo</option>
+                            <option value="OpenAQ">OpenAQ</option>
+                        </select>
+                        <input type="password" id="api_key" placeholder="API Key" style="display:none;">
+                        <button type="submit" id="submit-btn">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <path d="m9 18 6-6-6-6" />
+                            </svg>
+                        </button>
+                    </form>
+                </div>
+                <div id="error-message" class="error-msg" style="display:none;"></div>
+
+                <!-- Cards -->
+                <div class="cards-container">
+                    <!-- Main Stats Card -->
+                    <div class="card glass main-stats">
+                        <h3>Main Statistics</h3>
+                        <p class="label">AQI</p>
+                        <div class="aqi-score" id="aqi-score">--</div>
+                        <div class="dominant-pol">
+                            Dominant Pollutant <span id="dom-pol">--</span>
+                        </div>
+                        <div class="pollutant-grid" id="pollutant-grid">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+
+                    <!-- Health Advice Card -->
+                    <div class="card glass risk-card" id="risk-panel">
+                        <div class="risk-header">
+                            <h3 style="color: white; font-size: 1.15rem;">Health Advice & Action Plan</h3>
+                        </div>
+                        <div style="display:flex; align-items: center; gap: 1rem; margin-bottom: 1rem;">
+                            <div class="risk-score" id="risk-score" style="font-size: 2.5rem;">Safe</div>
+                            <div
+                                style="flex-grow:1; height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px;">
+                            </div>
+                        </div>
+                        <p class="risk-desc" id="risk-desc"
+                            style="font-size: 1.05rem; font-weight:500; margin-bottom: 1rem; color: #f3f4f6;">Enter a
+                            location to receive actionable health advice.</p>
+
+                        <div class="precautions-info" id="precautions-info"
+                            style="display:none; background: rgba(255,255,255,0.05); border-left: 4px solid var(--current-aqi-color); padding: 1rem;">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none"
+                                stroke="var(--current-aqi-color)" stroke-width="2"
+                                style="margin-right: 0.5rem; margin-top: -2px; flex-shrink: 0;">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                            </svg>
+                            <span id="precautions-text"
+                                style="font-size: 0.95rem; line-height: 1.5; color: #e5e7eb;"></span>
+                        </div>
+                    </div>
+
+                </div>
+            </aside>
+
+            <!-- Right Panel -->
+            <aside class="right-panel">
+                <!-- Chart Card -->
+                <div class="card glass chart-card" id="chart-panel"
+                    style="display: none; height: 220px; padding: 1.25rem;">
+                    <h3 style="margin-bottom: 0.5rem; font-size: 1rem;">24-Hour Trend</h3>
+                    <div style="position: relative; height: 140px; width: 100%;">
+                        <canvas id="historyChart"></canvas>
+                        <div id="chart-fallback"
+                            style="display:none; position:absolute; top:0; left:0; width:100%; height:100%; align-items:center; justify-content:center; color:#9ca3af; font-size:0.9rem;">
+                            No historical data available for this location.
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Bottom Info -->
+            <div class="bottom-info">
+                <div class="coordinates">
+                    <p>X: <span id="coord-lon">--</span></p>
+                    <p>Y: <span id="coord-lat">--</span></p>
+                    <p style="font-size: 0.7rem; color: #6b7280; margin-top: 2px;">(Click globe to update)</p>
+                </div>
+                <div class="globe-controls glass">
+                    <span class="btn-3d active" style="color: white; border-bottom: 2px solid var(--accent);">3D
+                        GLOBE</span>
+                    <a href="https://www.iqair.com/earth" target="_blank" class="btn-map"
+                        style="text-decoration:none; color: var(--text-secondary);">IQ AIR MAP</a>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div id="modal-overlay" class="modal-overlay" onclick="closeAllModals()"></div>
+
+    <div id="modal-about" class="custom-modal glass">
+        <button class="close-modal" onclick="closeAllModals()">✕</button>
+        <h2>About AirIndx</h2>
+        <p>AirIndx is an advanced Air Quality Index Prediction system. It uses machine learning models (Random Forest)
+            to analyze real-time meteorological data and predict the AQI for any city worldwide.</p>
+    </div>
+
+    <div id="modal-tech" class="custom-modal glass">
+        <button class="close-modal" onclick="closeAllModals()">✕</button>
+        <h2>Technology Stack</h2>
+        <ul>
+            <li><strong>Frontend:</strong> HTML, Vanilla CSS (Glassmorphism), JavaScript</li>
+            <li><strong>3D Visualization:</strong> WebGL via Globe.gl & Three.js</li>
+            <li><strong>Charts:</strong> Chart.js</li>
+            <li><strong>Backend:</strong> Python, Flask</li>
+            <li><strong>Machine Learning:</strong> Scikit-Learn (Random Forest Regressor)</li>
+        </ul>
+    </div>
+
+    <div id="modal-monitors" class="custom-modal glass">
+        <button class="close-modal" onclick="closeAllModals()">✕</button>
+        <h2>Data Sources & Monitors</h2>
+        <p>The system connects to global air quality networks:</p>
+        <ul>
+            <li><strong>Open-Meteo:</strong> Provides free global weather and air quality APIs.</li>
+            <li><strong>OpenAQ:</strong> The largest open-source air quality data platform (requires API key).</li>
+        </ul>
+    </div>
+
+    <div id="modal-discover" class="custom-modal glass">
+        <button class="close-modal" onclick="closeAllModals()">✕</button>
+        <h2>Discover Feature</h2>
+        <p>Explore real-time pollution data across the globe. Type any city name in the search bar on the left, and the
+            3D map will fly you there instantly to show the current dominant pollutants and health risks.</p>
+    </div>
+
+    <div id="modal-getstarted" class="custom-modal glass">
+        <button class="close-modal" onclick="closeAllModals()">✕</button>
+        <h2>Get Started</h2>
+        <p>1. Type a city name in the search box.<br>2. Select your data source (Open-Meteo is free).<br>3. Click the
+            arrow button to analyze the air quality!</p>
+    </div>
+
+    <!-- Load JS with cache-busting -->
+    <script src="{{ url_for('static', filename='app.js') }}?v=5"></script>
+</body>
+
+</html>
